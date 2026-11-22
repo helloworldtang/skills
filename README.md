@@ -17,6 +17,7 @@ Agent skill 合集，按 **Agent Skills 标准约定**（目录 + `SKILL.md` + Y
 | [audio-debug](./audio-debug/) | macOS UI 音效排障："响了两声/像回音/多了一声 beep"先别怀疑事件双触发——录音 + 包络声爆检测 + 包络域互相关 + 系统音击数指纹表（Pop 本身就是双击结构这类冷知识）。带 record.sh / analyze.py，纯本地 ffmpeg + numpy。 |
 | [wechat-open-web-login](./wechat-open-web-login/) | 网站接入「微信开放平台网站应用登录」（PC 快捷登录+扫码，mp.weixin.qq.com 同款页内卡片）：qrconnect 参数表（stylelite=1 必带否则永远旧版二维码 / self_redirect 仅 iframe / fast_login=0 须拼在 #wechat_redirect 前）、iframe allow=local-network-access 委托、X-Frame SAMEORIGIN 前置、state TTL≥30min（微信码 6 分钟过期+iframe reload 不换 state）、接棒病历（中转页不落 SPA 路由 / 站内登录必须走 App.handleLogin 否则空菜单）、九场景真机验收矩阵与排障速查表。 |
 | [minimal-repro](./minimal-repro/) | 最小复现装置排障法：复杂系统里的局部小问题（音效/渲染/崩溃/时序），新建单文件项目只复刻嫌疑机制主链路做隔离验证，复现=坐实可快修，未复现=排除转怀疑。含驱动方式选型（CGEvent 需辅助功能权限且静默失败 vs 进程内 sendEvent 免权限）与 AppKit harness 模板。 |
+| [qwen-flash-125b-megatron-sft](./qwen-flash-125b-megatron-sft/) | Qwen3.8-Flash-Next 125B 在 4×A800/H20 80G 上微调全流程：Megatron 栈七坑速查、专家层 TP4/ETP4 显存公式、PLE 卸载 CPU、flash-attn cxx20/transformer_engine 编译修复、训练保存排障。少卡微调该模型或 swift/mcore/TE/flash-attn 版本错配报错时用。2026-11-22 全程实证。 |
 
 ## 安装
 
