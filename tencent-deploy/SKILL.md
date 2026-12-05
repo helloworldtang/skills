@@ -62,16 +62,19 @@ SERVICE=myapp HEALTH_URL=http://127.0.0.1:8080/health \
 B64=$(base64 -i script.sh | tr -d '\n')
 tccli tat RunCommand --profile exomind-sh \
   --Content "$B64" --InstanceIds '["lhins-xxxx"]' --CommandType SHELL --Timeout 60
-# 返回 InvocationId，然后轮询：
+# 返回 InvocationId，然后轮询（Filters 必须是数组；状态字段是 TaskStatus；输出在 TaskResult.Output，base64）：
 tccli tat DescribeInvocationTasks --profile exomind-sh \
-  --Filters '{"Name":"invocation-id","Values":["<InvocationId>"]}'
+  --Filters '[{"Name":"invocation-id","Values":["<InvocationId>"]}]'
 ```
 
-实例 ID：轻量 `lhins-`、CVM `ins-`，同一命令通用。三个实测坑：
+实例 ID：轻量 `lhins-`、CVM `ins-`，同一命令通用。实测坑：
 
 1. **本地文件引用必空**：脚本在服务器执行，`$(cat 本地路径)` 得空包。动态值先内联进脚本再 base64（tat-run.sh 内置 lint 拦截）。
 2. **内联输出可能为空**：账号未配 COS 输出角色时 Output 字段拿不到。脚本里把关键结果同时落盘到固定路径，读不到就走读回通道（写进 web 可读目录再公网 curl 拉回）。
 3. **hang 会被 Timeout 杀并留锁**：certbot 无 email 交互首跑即此下场，重跑前先清锁残留（`flock` 文件、`.certbot.lock`）。
+4. **bash 3.2（macOS 自带）两个坑**：`set -u` 下空数组 `"${arr[@]}"` 展开报 unbound——用字符串变量代替数组参数透传；变量紧邻中文全角标点（如 `$INV，`）会把标点字节并入变量名报 unbound——一律写 `${INV}`。
+5. **回读契约**：`--Filters` 必须传**数组**（`[{"Name":"invocation-id","Values":[...]}]`，单对象报 `'str' object has no attribute 'get'`）；状态字段是 **TaskStatus**（非 TaskState）；输出在 **TaskResult.Output**（base64），ExitCode 也在 TaskResult 里。
+6. **agent 资源**：tat_agent 实测 RSS 12.5MB、磁盘 ~47M，轻量机器可放心装（官方安装脚本，`systemctl disable --now tat_agent` 可干净移除）。
 
 ## 文件传输
 

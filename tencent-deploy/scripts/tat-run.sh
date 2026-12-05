@@ -33,25 +33,27 @@ if echo "$RESP" | grep -q 'TencentCloudSDKException'; then
   exit 1
 fi
 INV=$(echo "$RESP" | python3 -c 'import sys,json;print(json.load(sys.stdin)["InvocationId"])')
-echo "▶ InvocationId=$INV，轮询回读..."
+echo "▶ InvocationId=${INV}，轮询回读..."
 
 for _ in $(seq 1 45); do
   sleep 2
   ST=$(tccli tat DescribeInvocationTasks --profile "$PROFILE" $REGION_ARG \
-    --Filters "{\"Name\":\"invocation-id\",\"Values\":[\"$INV\"]}" \
+    --Filters "[{\"Name\":\"invocation-id\",\"Values\":[\"$INV\"]}]" \
     --output json 2>&1) || true
   echo "$ST" | grep -q TencentCloudSDKException && { echo "❌ 回读失败：$ST"; exit 1; }
   DONE=$(echo "$ST" | python3 -c '
 import sys,json
 t=json.load(sys.stdin)["InvocationTaskSet"]
-print("y" if t and t[0].get("TaskState") in ("SUCCESS","FAILED","TIMEOUT","BROKEN") else "n")')
+print("y" if t and t[0].get("TaskStatus") in ("SUCCESS","FAILED","TIMEOUT","BROKEN") else "n")')
   if [ "$DONE" = "y" ]; then
     echo "$ST" | python3 -c '
 import sys,json,base64
 t=json.load(sys.stdin)["InvocationTaskSet"][0]
-print("State:", t.get("TaskState"))
-o=t.get("Output","")
-print(base64.b64decode(o).decode(errors="replace") if o else "(内联输出为空——账号未配 COS 输出角色；脚本内应把关键结果落盘，改走读回通道)")'
+print("State:", t.get("TaskStatus"))
+r=t.get("TaskResult") or {}
+o=r.get("Output","")
+print("ExitCode:", r.get("ExitCode"))
+print(base64.b64decode(o).decode(errors="replace") if o else "(内联输出为空——脚本内应把关键结果落盘，改走读回通道)")'
     exit 0
   fi
 done
