@@ -63,15 +63,16 @@ agent_created: true
 
 正文只留这一张表；事实召回、裁判矩阵、成对比较、方法细节下沉附录。
 
-## 脚本骨架
+## 自带脚本（scripts/）
 
-```
-scripts/build_inputs.py   题源 → 两种考法的输入
-scripts/predict.py        统一推理（断点续跑、thinking 开关、usage 落盘）
-scripts/judge.py          单裁判打分（1–5，JSON 输出）
-scripts/score.py          确定性指标（事实/拒答/编造/效率）
-scripts/pairwise.py       成对比较（双向）
-scripts/report.py         汇总 + 报告
-```
+数据符合 `gold.jsonl` 契约即可跑，不绑定模型/领域/端点；用云 API 端到端验证过。
 
-参考实现：`semi/model-eval-20261204/`。
+| 脚本 | 作用 |
+|---|---|
+| `build_inputs.py` | 金标 → 有资料 / 无资料两套输入 |
+| `predict.py` | 任意 OpenAI 兼容端点批量推理（断点续跑、代理、key、thinking 开关） |
+| `score.py` | 事实召回 / 拒答合规 / 编造数字 / 效率 |
+| `judge.py` | 单裁判 1–5 分（分层抽样、固定种子） |
+| `pairwise.py` | 成对比较复核（双向） |
+
+契约与用法见 `scripts/README.md`。`report.py` 因高度绑定具体报告形态未通用化，参考实现见 `semi/model-eval-20261204/scripts/`。
