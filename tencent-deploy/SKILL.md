@@ -48,6 +48,12 @@ SERVICE=myapp HEALTH_URL=http://127.0.0.1:8080/health \
 2. **md5 闸门**：本地/远端对账后才替换；传输通道再顺也会静默截断。
 3. **回滚位**：`.bak` 永留，新版本线上验收通过前不清上一代备份。
 
+另有两个**真实事故级坑**（2026-12-05 生产 502 换来的）：
+
+- **`.new` 必须 `chmod +x` 后再 mv**：`cat > .new` 默认 0644 无执行位，mv 覆盖后二进制 0644，systemd 起不来报 `203/EXEC Permission denied`。老脚本管道里有 chmod，重写时丢了就翻车。
+- **systemd 启动限流**：连败 5 次触发 `Start request repeated too quickly`，此时连回滚后的好二进制都起不来。restart 前先 `systemctl reset-failed <svc>`；回滚脚本里也要带这一句。
+- 附带：连续多次 SSH 连接可能瞬时被拒（`Permission denied` 波动），隔几秒重试即可，别急着改凭证。
+
 ## TAT 远程执行
 
 直接用 `scripts/tat-run.sh <instance-id> <脚本文件> [timeout秒]`（内部即下面三步）：
