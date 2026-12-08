@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# 推理端点：只绑 127.0.0.1，外部走 ssh -L。用法: serve.sh start|stop|status [model]
+set -euo pipefail
+source "$(dirname "$0")/lib.sh"
+
+PORT="${MACSTUDIO_SERVE_PORT:-8002}"
+ACTION="${1:?usage: serve.sh start|stop|status [model-path]}"
+MODEL="${2:-}"
+
+case "$ACTION" in
+  start)
+    [[ -n "$MODEL" ]] || ms_die "start 需要模型路径"
+    ms_ssh "tmux has-session -t serve 2>/dev/null" && ms_die "serve 会话已存在，先 serve.sh stop"
+    ms_ssh "export R=$MACSTUDIO_ROOT; mkdir -p \"\$R/logs\"; tmux new-session -d -s serve 'mlx_lm.server --model $MODEL --host 127.0.0.1 --port $PORT >> \"\$R/logs/serve.log\" 2>&1'"
+    sleep 5
+    ms_note "检查端点"
+    ms_ssh "curl -s -m 5 http://127.0.0.1:$PORT/v1/models | head -c 300; echo"
+    cat <<EOF
+
+只在本机 127.0.0.1 监听。外部访问：
+  ssh -N -L $PORT:127.0.0.1:$PORT \$$MACSTUDIO_HOST
+EOF
+    ;;
+  stop)
+    ms_ssh "tmux kill-session -t serve 2>/dev/null" || true
+    ms_note "已停止"
+    ;;
+  status)
+    ms_ssh "tmux ls 2>/dev/null | grep serve || echo '未运行'; curl -s -m 5 http://127.0.0.1:$PORT/v1/models | head -c 300; echo"
+    ;;
+  *)
+    ms_die "未知动作 ${ACTION}（start|stop|status）"
+    ;;
+esac
