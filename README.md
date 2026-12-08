@@ -20,6 +20,8 @@ Agent skill 合集，按 **Agent Skills 标准约定**（目录 + `SKILL.md` + Y
 | [qwen-flash-125b-megatron-sft](./qwen-flash-125b-megatron-sft/) | Qwen3.8-Flash-Next 125B 在 4×A800/H20 80G 上微调全流程：Megatron 栈七坑速查、专家层 TP4/ETP4 显存公式、PLE 卸载 CPU、flash-attn cxx20/transformer_engine 编译修复、训练保存排障。少卡微调该模型或 swift/mcore/TE/flash-attn 版本错配报错时用。2026-11-22 全程实证。 |
 | [python-code-style](./python-code-style/) | Python 代码风格与文档规范：格式化工具（ruff/black）一次配置自动执行、命名约定、docstring 写法、类型标注与 linter（ruff/mypy/pyright）配置基线。写新代码、review 风格、配 lint 或制定团队规范时加载。原为 `~/.agents/skills/` 本地软链资产，2026-11-28 收入本仓做持久备份。 |
 | [tencent-deploy](./tencent-deploy/) | 向腾讯云轻量(Lighthouse)/CVM 发版与远程执行的稳定流程：SSH 直连与 TAT（`tccli tat`，轻量/CVM 通用）双通道，凭证走 gitignored `.env.local`（set -a source，不进 git 不进日志）；二进制 `.new`+原子 mv 防 ETXTBSY、md5 闸门、失败自动回滚 `.bak`；TAT 三坑（本地文件引用必空/内联输出可能为空/hang 被杀留锁）。带 `deploy-binary.sh`（环境变量驱动全流程）与 `tat-run.sh`（base64+轮询回读+本地引用 lint）两个实测脚本。 |
+| [lark-whiteboard-arch](./lark-whiteboard-arch/) | 用 `lark-cli` + 飞书画板画应用架构图/泳道图/时序图并写进文档：DSL(JSON)→whiteboard-cli 转 OpenAPI→`whiteboard +update` 写入画板，写前 `--check` 做几何体检（溢出/重叠）并出 PNG 目视复核。含分层架构图生成器（1920×1080 画布、横带+右侧支撑列、汇总箭头）、泳道图网格数学（同阶段严格同 x）、18 条实测坑（`--overwrite`/幂等 token/预览只出 jpg/block id 会变/`waypoints` 转 openapi 失效/16:9 要减 48px 外边距）。三个脚本：`render.sh` / `publish.sh` / `new-board.sh`。 |
+| [macstudio-train](./macstudio-train/) | 把大内存 Mac 当局域网远程训练节点：SSH 别名接线（IP/账号只存 `~/.ssh/config`，skill 本身零环境信息）、wired 内存上限这道隐形闸门、按数据根白名单同步 + 双端 sha256 对账、tmux+caffeinate+单任务锁起 MLX LoRA/QLoRA、端点只绑 127.0.0.1。含 4B/9B/35B-A3B 三档显存口径与 4 个 Mac 特有坑（FileVault 卡住 SSH、Background 会话无 Aqua、无 IPMI、自动更新重启）。 |
 
 ## 安装
 
