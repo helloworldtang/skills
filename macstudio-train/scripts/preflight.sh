@@ -27,6 +27,8 @@ PY
 echo "== 当前任务 =="
 tmux ls 2>/dev/null || echo "no tmux session"
 ps -Ao pid,etime,command | grep -E 'mlx_lm[.]lora|mlx_lm[.]server' | head -5 || true
+echo "== 已占用的推理端口（与训练抢内存的头号嫌疑）=="
+lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | grep -Ei 'python|oMLX|ollama|mlx' | head -5 || echo "无"
 echo "== 最近日志 =="
 eval "L=$ROOT"; ls -t "$L"/logs/*.log 2>/dev/null | head -3 || echo "no log yet"
 REMOTE
