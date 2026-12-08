@@ -3,10 +3,12 @@
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
-ms_ssh "export R=$MACSTUDIO_ROOT; bash -s" <<'REMOTE'
+ms_ssh "export ROOT=$MACSTUDIO_ROOT; bash -s" <<'REMOTE'
 set -u
 echo "== tmux 会话 =="
 tmux ls 2>/dev/null || echo "无会话"
+echo "== pidfile =="
+eval "P=$ROOT"; ls -1 "$P"/logs/*.pid 2>/dev/null | while read -r f; do echo "$(basename "$f"): $(cat "$f")"; done || echo "无"
 echo "== 训练进程 =="
 ps -Ao pid,etime,%cpu,rss,command | grep -E 'mlx_lm[.]lora' | grep -v grep | head -5 || echo "无"
 echo "== 系统内存 =="

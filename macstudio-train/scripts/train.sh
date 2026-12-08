@@ -46,7 +46,7 @@ cat > "$RUNNER" <<EOF
 #!/usr/bin/env bash
 set -uo pipefail
 cd $MACSTUDIO_ROOT || exit 1
-exec caffeinate -dimsu mlx_lm.lora \\
+exec caffeinate -dimsu $(rq "$MACSTUDIO_PYTHON") -m mlx_lm.lora \\
   --model $(rq "$MODEL") \\
   --train \\
   --data $(rq "$DATA") \\
@@ -69,9 +69,9 @@ ms_note "检查远端模型与数据是否存在"
 ms_ssh "cd $MACSTUDIO_ROOT && test -e $(rq "$MODEL") && test -e $(rq "$DATA")" \
   || ms_die "远端找不到模型或数据：${MODEL} / ${DATA}（先 push-data.sh，或确认路径）"
 
-# 单任务锁：任何 train-* 会话存在就拒绝
-RUNNING="$(ms_ssh "tmux ls -F '#S' 2>/dev/null | grep '^train' || true")"
-[[ -z "$RUNNING" ]] || ms_die "已有训练在跑: ${RUNNING//$'\n'/, }。Mac 无资源隔离，一次只允许一个任务。"
+# 单任务锁：只要有 mlx_lm.lora 进程就拒绝（不依赖 tmux）
+RUNNING="$(ms_ssh "pgrep -fl 'mlx_lm[.]lora' 2>/dev/null || true")"
+[[ -z "$RUNNING" ]] || ms_die "已有训练在跑：${RUNNING//$'\n'/ | }。Mac 无资源隔离，一次只允许一个任务。"
 
 ms_note "准备远端目录"
 ms_ssh "export R=$MACSTUDIO_ROOT; mkdir -p \"\$R/logs\" \"\$R/adapters\""
@@ -79,8 +79,13 @@ ms_ssh "export R=$MACSTUDIO_ROOT; mkdir -p \"\$R/logs\" \"\$R/adapters\""
 ms_note "上传启动脚本"
 ms_scp "$RUNNER" "$MACSTUDIO_HOST:$MACSTUDIO_ROOT/logs/.run-$NAME.sh"
 
-ms_note "启动 tmux 会话 train-$NAME"
-ms_ssh "tmux new-session -d -s 'train-$NAME' 'bash $MACSTUDIO_ROOT/logs/.run-$NAME.sh'"
+if ms_has_tmux; then
+  ms_note "启动 tmux 会话 train-$NAME"
+  ms_ssh "tmux new-session -d -s 'train-$NAME' 'bash $MACSTUDIO_ROOT/logs/.run-$NAME.sh'"
+else
+  ms_note "远端没有 tmux，退化用 nohup + pidfile"
+  ms_ssh "export R=$MACSTUDIO_ROOT; cd \"\$R\" && nohup bash logs/.run-$NAME.sh >/dev/null 2>&1 & echo \$! > \"\$R/logs/$NAME.pid\""
+fi
 
 sleep 3
 ms_note "前 5 行日志"

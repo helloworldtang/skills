@@ -11,7 +11,11 @@ case "$ACTION" in
   start)
     [[ -n "$MODEL" ]] || ms_die "start 需要模型路径"
     ms_ssh "tmux has-session -t serve 2>/dev/null" && ms_die "serve 会话已存在，先 serve.sh stop"
-    ms_ssh "export R=$MACSTUDIO_ROOT; mkdir -p \"\$R/logs\"; tmux new-session -d -s serve 'mlx_lm.server --model $MODEL --host 127.0.0.1 --port $PORT >> \"\$R/logs/serve.log\" 2>&1'"
+    if ms_has_tmux; then
+      ms_ssh "export R=$MACSTUDIO_ROOT; mkdir -p \"\$R/logs\"; tmux new-session -d -s serve '$(rq "$MACSTUDIO_PYTHON") -m mlx_lm.server --model $MODEL --host 127.0.0.1 --port $PORT >> \"\$R/logs/serve.log\" 2>&1'"
+    else
+      ms_ssh "export R=$MACSTUDIO_ROOT; mkdir -p \"\$R/logs\"; cd \"\$R\" && nohup $(rq "$MACSTUDIO_PYTHON") -m mlx_lm.server --model $MODEL --host 127.0.0.1 --port $PORT >> \"\$R/logs/serve.log\" 2>&1 & echo \$! > \"\$R/logs/serve.pid\""
+    fi
     sleep 5
     ms_note "检查端点"
     ms_ssh "curl -s -m 5 http://127.0.0.1:$PORT/v1/models | head -c 300; echo"
@@ -23,6 +27,7 @@ EOF
     ;;
   stop)
     ms_ssh "tmux kill-session -t serve 2>/dev/null" || true
+    ms_ssh "export R=$MACSTUDIO_ROOT; test -f \"\$R/logs/serve.pid\" && kill \$(cat \"\$R/logs/serve.pid\") 2>/dev/null; rm -f \"\$R/logs/serve.pid\"" || true
     ms_note "已停止"
     ;;
   status)
