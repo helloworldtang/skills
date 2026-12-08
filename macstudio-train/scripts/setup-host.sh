@@ -28,6 +28,9 @@ Host ${ALIAS}
     ServerAliveInterval 15
     ServerAliveCountMax 4
     StrictHostKeyChecking accept-new
+    ControlMaster auto
+    ControlPath ~/.ssh/cm-%r@%h:%p
+    ControlPersist 8h
 EOF
   ms_note "已写入 Host ${ALIAS}（备份 $CFG.bak-*）"
 fi

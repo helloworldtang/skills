@@ -27,6 +27,8 @@ scripts/preflight.sh                        # 体检，见下
 
 `setup-host.sh` 用 `BatchMode=yes` 验证，不会在脚本里挂住等密码；失败会打印三种常见原因（公钥没装 / 远程登录没开 / 网络不可达）。
 
+**认证纪律**：密码不进任何文件、不进环境变量（`ps eww`、子进程 env、崩溃转储都能读到）。首选 SSH 密钥；实在只能密码时，靠 `ControlMaster`（已在 `setup-host.sh` 生成的配置里）手工登录一次后复用连接 8 小时，脚本照样能跑——密码只存在于内存里的那个 mux 连接。密钥口令这类"给钥匙的密码"才放 Keychain（`ssh-add --apple-use-keychain`）。
+
 配置放 `~/.config/macstudio/env`（chmod 600，见 `config.example.env`）：
 
 ```bash
