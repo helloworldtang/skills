@@ -9,7 +9,7 @@ DST="${2:?usage: pull.sh <remote-rel-path> <local-dir>}"
 mkdir -p "$DST"
 
 ms_note "拉取 $MACSTUDIO_HOST:$MACSTUDIO_ROOT/$SRC_REL → $DST"
-rsync -az --prune-empty-dirs --info=stats2 \
+rsync -az --prune-empty-dirs \
   --include '*/' \
   --include '*.safetensors' --include '*.jsonl' --include '*.json' \
   --include '*.log' --include '*.md' --include '*.txt' \

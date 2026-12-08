@@ -38,7 +38,7 @@ ms_note "目标 $MACSTUDIO_HOST:$MACSTUDIO_ROOT/$DEST"
 ms_ssh "export R=$MACSTUDIO_ROOT/$DEST; mkdir -p \"\$R\""
 
 ms_note "同步（排除 .git / *.pdf / .DS_Store / deliverables）"
-rsync -az --info=stats2 \
+rsync -az \
   --exclude '.git' --exclude '*.pdf' --exclude '.DS_Store' --exclude 'deliverables' \
   "$SRC_ABS/" "$MACSTUDIO_HOST:$MACSTUDIO_ROOT/$DEST/"
 
