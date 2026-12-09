@@ -143,6 +143,79 @@ QLoRA iter40 与全参 iter540 两次 OOM（`kIOGPUCommandBufferCallbackErrorOut
 5. 训练侧：batch 1→4（端点停机后显存足够）、预分块 >4096-token 长样本（OOM 元凶）、
    MLX flash attention（同等显存训练上下文 2.9 倍）、多机 `mlx.launch` 数据并行（N 台 ≈ N 倍）
 
+## 端到端示例：新机器从零到一次完整评测（全部命令）
+
+```bash
+# 1) 接线（一次性）
+scripts/setup-host.sh <ip> <user> [port]
+scripts/preflight.sh                       # 任何一项不对都不要往下走
+
+# 2) 环境（一次性，新架构模型如 qwen3_5 需两步）
+#    训练 venv：Python≥3.11（Homebrew python3）+ 最新 mlx-lm
+ssh $MACSTUDIO_HOST '/opt/homebrew/bin/python3 -m venv ~/work/venv-train && \
+  ~/work/venv-train/bin/pip install mlx-lm'
+#    推理 venv：vllm-mlx（要 mlx-lm [0.31.3,0.32)，与上面分开）
+ssh $MACSTUDIO_HOST '/opt/homebrew/bin/python3 -m venv ~/work/venv-vlm && \
+  ~/work/venv-vlm/bin/pip install vllm-mlx'
+#    推理 venv 缺 tmux 时用 nohup；MACSTUDIO_PYTHON 指向训练 venv 的 python
+
+# 3) 基座与数据
+#    基座：hf-mirror 可达时 snapshot_download 到 ~/.cache/huggingface（bf16 训练 / 4bit 生成）
+#    数据：scripts/push-data.sh <本地数据目录> ~/work/data/<名>
+
+# 4) 训练（LoRA/QLoRA/全参；全参加 -- --fine-tune-type full）
+scripts/train.sh --name <run> --model <基座路径> --data /Users/<user>/work/data/<名> \
+  --iters 937 --batch 1 --lr 1e-5 --seq 4096 -- --fine-tune-type full
+#    训练前停掉同机推理端点（互斥纪律）；崩溃后 --resume <checkpoint> 续训
+
+# 5) 全参权重落盘融合（fine-tune full 时 adapter 目录即权重，需合并回基座）
+#    见 SKILL.md「全参权重落盘融合」补充（apply_full_weights.py 模式）
+
+# 6) 批量生成评测答案
+scripts/serve-vllmmlx.sh ~/work/models/<fused> 8002
+scripts/gen-batch-driver.py --url http://127.0.0.1:8002/v1/chat/completions \
+  --model ~/work/models/<fused> --input ~/work/data/eval_in/<评测集>.jsonl \
+  --out ~/work/eval_out/<名>.jsonl --concurrency 12
+
+# 7) 产物拉回
+scripts/pull.sh eval_out ./out
+
+# 8) 判分与迭代
+#    在发起端（有判官端点的机器）判分 → 决定下一轮训练 → 回到第 4 步
+```
+
+## 全参权重落盘融合（fine-tune full 专用，LoRA 用 fuse 即可）
+
+`--fine-tune-type full` 的 checkpoint 文件只含可训参数（3,459M/8,953M = 38.6%——VL 塔/部分层被冻结），
+**不能直接当完整模型用**，需把权重按参数名合并回基座：
+```python
+# apply_full_weights.py（核心 12 行）
+import mlx.core as mx
+from mlx_lm import load
+from mlx_lm.utils import save_model
+from mlx.utils import tree_unflatten
+import safetensors  # 注意：bf16 需用 mx.load 读，safetensors.numpy 不认 bfloat16
+
+model, tok = load(base_path)
+params = dict(tree_flatten(model.parameters()))
+weights = mx.load(ckpt_file)               # mx.load 原生支持 bf16
+for k in params:
+    if k in weights: params[k] = weights[k]
+model.update(tree_unflatten(params))
+mx.eval(model.parameters())
+save_model(out_dir, model)                 # 再把 tokenizer/config 从基座拷进来
+```
+三个坑：①safetensors.numpy 读 bf16 报 TypeError → 用 mx.load；②save_model 只存权重，
+tokenizer/config 要手动拷；③mlx-lm fuse 只认目录型 adapter，full 单文件会 NotADirectoryError。
+
+## 网络断连与探活纪律
+
+- 探活用 python socket + settimeout(5)；`nc -z` 对关机主机会挂 20 分钟
+- SSH 走代理时：`ProxyCommand nc -X connect -x 127.0.0.1:7897 %h %p`（写进 ~/.ssh/config 别名段）；
+  回内网后记得删掉，否则直连路由被代理劫持报 `Connection closed by UNKNOWN port 65535`
+- 训练进程是否随 SSH 断连被杀取决于启动方式：**启动一律 nohup … & disown 或 tmux**；
+  崩溃恢复用 `--resume <checkpoint>`
+
 ## 四个 Mac 特有坑
 
 1. **wired 上限不是物理内存**：默认 ~75%（256G 机器约 192G）。`sudo sysctl -w iogpu.wired_limit_mb=225280` 调到 200–225G；设满会 kernel panic。
