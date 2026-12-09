@@ -227,6 +227,35 @@ tokenizer/config 要手动拷；③mlx-lm fuse 只认目录型 adapter，full �
 - 训练进程是否随 SSH 断连被杀取决于启动方式：**启动一律 nohup … & disown 或 tmux**；
   崩溃恢复用 `--resume <checkpoint>`
 
+
+## ⚠️ 后台任务必须防睡眠（血泪教训，2026-12-09）
+
+Mac 在 idle 后会**自动睡眠**，所有后台 nohup 任务会**静默中断**（SSH 变不可达、训练/生成全停）。
+纯 `nohup ... & disown` **不够**——必须防睡眠：
+
+```bash
+# 方式 1：caffeinate 包裹（推荐，命令级）
+caffeinate -dimsu <你的训练/生成命令>
+
+# 方式 2：全局防睡眠（长任务）
+sudo pmset -a sleep 0 disablesleep 1    # 需 sudo，写进系统
+# 或
+caffeinate -dimsu -t 28800 &  # 8 小时防睡眠守护
+
+# 方式 3：launchd 常驻（无人值守）
+```
+
+**实测**：2026-12-09 训练测试段用 `nohup ... & disown` 但没 caffeinate，
+跑完 idle 后 Mac 睡眠，SSH 不可达、后续补训链全部中断。
+**教训**：任何后台长任务（训练/批量生成）启动前，先确认 caffeinate 或 pmset 防睡眠在位；
+搬动机房后第一件事也是确认 `pmset -g` 里 sleep=0 或 caffeinate 守护在跑。
+
+## 探活与唤醒
+
+- 睡眠的 Mac：SSH 超时 + ping 丢包 100%，**无法远程唤醒**（除非配 WoL 或物理按键）
+- 用 python socket + settimeout(5) 探活（nc -z 对睡眠主机会挂 20 分钟）
+- 任务断了别慌：checkpoint/断点续跑都在，唤醒后 resume 即可，不丢进度
+
 ## 四个 Mac 特有坑
 
 1. **wired 上限不是物理内存**：默认 ~75%（256G 机器约 192G）。`sudo sysctl -w iogpu.wired_limit_mb=225280` 调到 200–225G；设满会 kernel panic。
