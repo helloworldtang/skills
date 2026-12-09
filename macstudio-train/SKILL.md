@@ -1,6 +1,6 @@
 ---
 name: macstudio-train
-description: 把一台 Apple Silicon Mac（Mac Studio / Mac mini，统一内存大）当局域网远程训练节点用：SSH 接线、体检 wired 内存上限、按白名单同步数据、tmux 里起 MLX LoRA/QLoRA 训练、看进度、拉回 adapter、起只绑 127.0.0.1 的推理端点。当要在 Mac 上微调 4B~35B 模型、或无头远程跑训练任务时使用。不用于 CUDA 集群、不用于把端口暴露公网、不替代云 GPU 做大模型全参训练。
+description: 把一台 Apple Silicon Mac（Mac Studio / Mac mini，统一内存大）当局域网远程训练节点用：SSH 接线、体检 wired 内存上限、按白名单同步数据、tmux/nohup 起 MLX 训练（LoRA/QLoRA/全参）、vllm-mlx 连续批处理批量生成（14 倍于单流）、看进度、拉回产物、起只绑 127.0.0.1 的推理端点。当要在 Mac 上微调 4B~9B 模型或批量生成评测语料时使用。不用于把端口暴露公网；35B 级全参仍不可行。
 license: MIT
 agent_created: true
 ---
@@ -12,7 +12,9 @@ agent_created: true
 ## 何时用 / 不用
 
 - 用：局域网里有台 Mac，要在上面跑 LoRA/QLoRA、蒸馏出语料、起本机推理端点、拉产物回来。
-- 不用：要全参 SFT 几十 B 的模型（显存不够）、要 CUDA 生态（vLLM/DeepSpeed/bitsandbytes 在 Apple Silicon 上不存在）、要多人并发（Mac 没有 cgroup）。
+- 不用：35B 级全参 SFT（≥560G 不可行）、要多人并发隔离（Mac 没有 cgroup）。
+- 注意：vLLM 生态在 Apple Silicon 上有原生方案（vllm-metal / vllm-mlx，连续批处理 + 分页 KV），
+  批量生成用它们而不是单流脚本；新架构模型（qwen3_5 等）需要最新 mlx-lm（Python≥3.11）。
 
 ## 一条纪律
 
@@ -91,6 +93,55 @@ ssh -N -L 8002:127.0.0.1:8002 <别名>  # 外部访问走隧道，不开 0.0.0.0
 | 35B-A3B MoE | 70G | 105–140G | 45–70G | ≥560G 不可行 |
 
 框架选型：`mlx-lm`（官方，LoRA/DoRA/全参）+ `mlx-lm-lora`（QLoRA 4/6/8bit、DPO、断点续训，覆盖 MoE 与混合线性注意力架构）。要 **PEFT 原生格式** adapter（免转换直接给 vLLM）才用 `torch(MPS)+peft`——慢一档但格式通用。MLX 存的 adapter 不是 PEFT 目录，**上线前必须 `mlx_lm.fuse` 合并**。
+
+## 连续批处理生成（vllm-mlx）——批量评测生成的首选
+
+单流解码在 Apple Silicon 上是**带宽瓶颈**（9B bf16 权重 18G，每 token 全量过一遍权重 → 理论上限 ≈ 带宽/权重）。
+**并发批处理是唯一正解**：vllm-mlx 提供连续批处理 + 分页 KV 缓存，M5 Ultra 实测 9B bf16：
+
+| 方式 | 聚合吞吐 |
+|---|---:|
+| 单流 bf16 | ~25 tok/s |
+| 3 个单流进程并发 | ~120 tok/s（互抢 GPU，聚合几乎不涨） |
+| **vllm-mlx 8 并发 + paged cache** | **349 tok/s** |
+| vllm-mlx 12 并发 | **541 tok/s** |
+
+### 安装
+```bash
+# 注意：mlx-lm 版本窗口 [0.31.3, 0.32)；qwen3_5 架构需要较新 mlx-lm + Python≥3.11
+python3 -m venv ~/venv-vlm && ~/venv-vlm/bin/pip install vllm-mlx
+```
+
+### 起服务
+```bash
+scripts/serve-vllmmlx.sh <模型路径> [端口]   # --continuous-batching --use-paged-cache
+```
+
+### 批量评测生成
+```bash
+scripts/gen-batch-driver.py --url http://127.0.0.1:8002/v1/chat/completions \
+  --model <模型路径> --input <评测集.jsonl> --out <answers.jsonl> \
+  --concurrency 12 --max-tokens 3072
+```
+数据格式 `{"messages":[...]}`；断点续跑（有效答案自动跳过）；错误行落盘不阻塞。
+
+### 新架构模型（qwen3_5 等）的环境陷阱
+- 系统 Python 3.9 装不上新 mlx-lm → 用 Homebrew Python（≥3.11）建独立 venv
+- mlx-lm 0.32 与 vllm-mlx 0.6 依赖冲突（vllm-mlx 要 mlx-lm<0.32）→ **分两个 venv**：
+  训练用 venv（新 mlx-lm），推理服务用 venv-vlm（mlx-lm 0.31.3 + vllm-mlx）
+
+### 训练 / 生成互斥纪律
+训练前**必须停掉同机推理端点**（占 wired 内存的头号杀手）：
+QLoRA iter40 与全参 iter540 两次 OOM（`kIOGPUCommandBufferCallbackErrorOutOfMemory`）
+都是"训练峰值 + 端点常驻"叠加导致。判分前再重启端点。
+
+### 生成提速检查单（按收益排）
+1. 连续批处理（vllm-mlx / vllm-metal）——已实证 14 倍
+2. 并发数调到 16~24（vllm-mlx 论文：16 并发聚合 4.3 倍，未到顶）
+3. 生成用 4bit 量化副本（权重 18G→4.7G；`mlx_lm convert -q`；评测生成可接受）
+4. CMMLU 类短答任务 max_tokens 降到 512
+5. 训练侧：batch 1→4（端点停机后显存足够）、预分块 >4096-token 长样本（OOM 元凶）、
+   MLX flash attention（同等显存训练上下文 2.9 倍）、多机 `mlx.launch` 数据并行（N 台 ≈ N 倍）
 
 ## 四个 Mac 特有坑
 
