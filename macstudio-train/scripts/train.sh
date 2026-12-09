@@ -2,7 +2,7 @@
 # 起一个 MLX LoRA 训练任务（tmux + caffeinate + 单任务锁）。
 # 用法:
 #   train.sh --name 9b-lora-v1 --model ~/models/qwen3.5-9b-4bit \
-#            --data ~/work/semi/runs/v1/data --iters 600 [--batch 2] [--layers 16] \
+#            --data ~/work/<项目>/runs/v1/data --iters 600 [--batch 2] [--layers 16] \
 #            [--lr 1e-5] [--seq 4096] [--resume adapters/xxx/adapters.safetensors] [-- 额外参数]
 #   train.sh ... --print     # 只打印将要在远端执行的脚本，不启动
 set -euo pipefail
