@@ -26,3 +26,13 @@ ms_note() { printf '== %s\n' "$*"; }
 
 # 远端是否装了 tmux（没有就退化成 nohup + pidfile）
 ms_has_tmux() { ms_ssh "command -v tmux >/dev/null 2>&1"; }
+
+# 远端路径引用：让 `~/x` 展开成远端 $HOME（本机与远端用户名可能不同）。
+# 返回带引号的字面量，须嵌入远端脚本/命令里执行，不能在本机 eval。
+rq() {
+  case "$1" in
+    "~/"*) printf '"$HOME/%s"' "${1#\~/}" ;;
+    "~")   printf '"$HOME"' ;;
+    *)     printf "'%s'" "$1" ;;
+  esac
+}

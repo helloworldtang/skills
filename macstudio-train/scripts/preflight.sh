@@ -3,7 +3,7 @@
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
-ms_ssh "export ROOT=$MACSTUDIO_ROOT; bash -s" <<'REMOTE'
+ms_ssh "export ROOT=$MACSTUDIO_ROOT MS_PY='$MACSTUDIO_PYTHON'; bash -s" <<'REMOTE'
 set -u
 echo "== 机器 =="
 hostname; sw_vers -productVersion; uname -m
@@ -17,7 +17,8 @@ echo "== 工作目录 =="
 eval "D=$ROOT"; ls -d "$D" 2>/dev/null || echo "MISSING ${D}（先 mkdir -p）"
 echo "== 依赖 =="
 for c in tmux python3 rsync; do command -v "$c" >/dev/null || echo "MISSING $c"; done
-"${PYTHON:-python3}" - <<'PY' 2>&1 | tail -2
+eval "PYEXE=$MS_PY"   # MACSTUDIO_PYTHON 支持 ~ 写法，在远端展开成训练实际用的解释器
+"${PYEXE:-python3}" - <<'PY' 2>&1 | tail -2
 try:
     import mlx.core as mx
     print("mlx device:", mx.default_device())

@@ -73,11 +73,13 @@ scripts/train.sh ... --print     # 只打印远端将要执行的脚本，不启
 
 内部做四件事：**单任务锁**（有 `train-*` 会话就拒绝）、**tmux 会话**（断线不丢）、**`caffeinate -dimsu`**（不睡眠）、**日志落 `logs/<name>.log`**。远端启动脚本先 `scp` 再执行，避免多层引号把 `~` 和空格吃掉。
 
+路径参数写 `~/…` 时**给波浪线路径加引号**（`'~/models/x'`）——不加引号发起端 shell 会先展开成本地绝对路径，远端用户名不同时就指错；引号包住的 `~/…` 会在远端展开成远端 `$HOME`。
+
 ## 看 / 拉 / 端点
 
 ```bash
 scripts/status.sh                     # tmux 会话 + 进程 + vm_stat + 末 15 行日志
-scripts/pull.sh runs/v1/adapters ./out # 只拉 safetensors/jsonl/json/log/md
+scripts/pull.sh adapters/<name> ./out  # 只拉 safetensors/jsonl/json/log/md
 scripts/serve.sh start ~/models/x     # mlx_lm.server 只绑 127.0.0.1:8002
 ssh -N -L 8002:127.0.0.1:8002 <别名>  # 外部访问走隧道，不开 0.0.0.0
 ```
@@ -106,20 +108,26 @@ ssh -N -L 8002:127.0.0.1:8002 <别名>  # 外部访问走隧道，不开 0.0.0.0
 | **vllm-mlx 8 并发 + paged cache** | **349 tok/s** |
 | vllm-mlx 12 并发 | **541 tok/s** |
 
-### 安装
+### 安装（在 Mac 上执行）
 ```bash
 # 注意：mlx-lm 版本窗口 [0.31.3, 0.32)；qwen3_5 架构需要较新 mlx-lm + Python≥3.11
-python3 -m venv ~/venv-vlm && ~/venv-vlm/bin/pip install vllm-mlx
+/opt/homebrew/bin/python3 -m venv ~/work/venv-vlm && ~/work/venv-vlm/bin/pip install vllm-mlx
+```
+装好后把 `MACSTUDIO_VLLM_PYTHON=~/work/venv-vlm/bin/python` 写进发起端 `~/.config/macstudio/env`（见 `config.example.env`）。
+
+### 起服务（这两个脚本在 Mac 本机跑，不是 ssh 包装——先从发起端拷过去）
+```bash
+ssh $MACSTUDIO_HOST 'mkdir -p ~/work/bin'
+scp scripts/serve-vllmmlx.sh scripts/gen-batch-driver.py $MACSTUDIO_HOST:~/work/bin/
+```
+```bash
+# 以下都在 Mac 上跑：
+~/work/bin/serve-vllmmlx.sh ~/work/models/<模型> 8002   # --continuous-batching --use-paged-cache
 ```
 
-### 起服务
+### 批量评测生成（在 Mac 上执行）
 ```bash
-scripts/serve-vllmmlx.sh <模型路径> [端口]   # --continuous-batching --use-paged-cache
-```
-
-### 批量评测生成
-```bash
-scripts/gen-batch-driver.py --url http://127.0.0.1:8002/v1/chat/completions \
+~/work/bin/gen-batch-driver.py --url http://127.0.0.1:8002/v1/chat/completions \
   --model <模型路径> --input <评测集.jsonl> --out <answers.jsonl> \
   --concurrency 12 --max-tokens 3072
 ```
@@ -157,25 +165,28 @@ ssh $MACSTUDIO_HOST '/opt/homebrew/bin/python3 -m venv ~/work/venv-train && \
 #    推理 venv：vllm-mlx（要 mlx-lm [0.31.3,0.32)，与上面分开）
 ssh $MACSTUDIO_HOST '/opt/homebrew/bin/python3 -m venv ~/work/venv-vlm && \
   ~/work/venv-vlm/bin/pip install vllm-mlx'
-#    推理 venv 缺 tmux 时用 nohup；MACSTUDIO_PYTHON 指向训练 venv 的 python
+#    两个解释器写进发起端 ~/.config/macstudio/env（MACSTUDIO_PYTHON / MACSTUDIO_VLLM_PYTHON），
+#    训练/起端点前先停旧端点（互斥纪律）；vllm-mlx 服务脚本自带 nohup，不依赖 tmux
 
 # 3) 基座与数据
 #    基座：hf-mirror 可达时 snapshot_download 到 ~/.cache/huggingface（bf16 训练 / 4bit 生成）
-#    数据：scripts/push-data.sh <本地数据目录> ~/work/data/<名>
+#    训练数据与评测集都走白名单：scripts/push-data.sh <本地目录> <远端相对路径>
 
 # 4) 训练（LoRA/QLoRA/全参；全参加 -- --fine-tune-type full）
-scripts/train.sh --name <run> --model <基座路径> --data /Users/<user>/work/data/<名> \
+scripts/train.sh --name <run> --model <基座路径> --data ~/work/data/<名> \
   --iters 937 --batch 1 --lr 1e-5 --seq 4096 -- --fine-tune-type full
 #    训练前停掉同机推理端点（互斥纪律）；崩溃后 --resume <checkpoint> 续训
 
-# 5) 全参权重落盘融合（fine-tune full 时 adapter 目录即权重，需合并回基座）
-#    见 SKILL.md「全参权重落盘融合」补充（apply_full_weights.py 模式）
+# 5) 全参权重落盘融合（fine-tune full 时 checkpoint 只含可训参数，需按参数名合并回基座）
+#    照本文「全参权重落盘融合」一节的代码段执行
 
-# 6) 批量生成评测答案
-scripts/serve-vllmmlx.sh ~/work/models/<fused> 8002
-scripts/gen-batch-driver.py --url http://127.0.0.1:8002/v1/chat/completions \
+# 6) 批量生成评测答案（两个脚本拷到 Mac 本机跑，见「起服务」一节）
+ssh $MACSTUDIO_HOST 'mkdir -p ~/work/bin'
+scp scripts/serve-vllmmlx.sh scripts/gen-batch-driver.py $MACSTUDIO_HOST:~/work/bin/
+ssh $MACSTUDIO_HOST 'pkill -f "mlx_lm[.]server" || true; ~/work/bin/serve-vllmmlx.sh ~/work/models/<fused> 8002'
+ssh $MACSTUDIO_HOST '~/work/bin/gen-batch-driver.py --url http://127.0.0.1:8002/v1/chat/completions \
   --model ~/work/models/<fused> --input ~/work/data/eval_in/<评测集>.jsonl \
-  --out ~/work/eval_out/<名>.jsonl --concurrency 12
+  --out ~/work/eval_out/<名>.jsonl --concurrency 12'
 
 # 7) 产物拉回
 scripts/pull.sh eval_out ./out
@@ -189,12 +200,12 @@ scripts/pull.sh eval_out ./out
 `--fine-tune-type full` 的 checkpoint 文件只含可训参数（3,459M/8,953M = 38.6%——VL 塔/部分层被冻结），
 **不能直接当完整模型用**，需把权重按参数名合并回基座：
 ```python
-# apply_full_weights.py（核心 12 行）
+# 在 Mac 上跑（venv-train 解释器；核心 12 行，<基座路径>/<checkpoint>/<输出目录> 按实际填）
 import mlx.core as mx
 from mlx_lm import load
 from mlx_lm.utils import save_model
-from mlx.utils import tree_unflatten
-import safetensors  # 注意：bf16 需用 mx.load 读，safetensors.numpy 不认 bfloat16
+from mlx.utils import tree_flatten, tree_unflatten
+# 坑：safetensors.numpy 读 bf16 报 TypeError，读 checkpoint 一律用下面的 mx.load
 
 model, tok = load(base_path)
 params = dict(tree_flatten(model.parameters()))

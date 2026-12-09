@@ -31,15 +31,6 @@ done
 [[ -n "$NAME" && -n "$MODEL" && -n "$DATA" && -n "$ITERS" ]] \
   || ms_die "需要 --name --model --data --iters（详见脚本头部注释）"
 
-# 让远端的 ~ 展开成远端 $HOME（本机与远端用户名可能不同）
-rq() {
-  case "$1" in
-    "~/"*) printf '"$HOME/%s"' "${1#\~/}" ;;
-    "~")   printf '"$HOME"' ;;
-    *)     printf "'%s'" "$1" ;;
-  esac
-}
-
 RUNNER="$(mktemp)"
 trap 'rm -f "$RUNNER"' EXIT
 cat > "$RUNNER" <<EOF
@@ -95,6 +86,6 @@ cat <<TIP
 
 下一步:
   scripts/status.sh                      # 看进度
-  scripts/pull.sh runs/$NAME ./$NAME     # 训完拉产物
+  scripts/pull.sh adapters/$NAME ./$NAME # 训完拉产物（adapter 落在 adapters/<name>/）
   ssh -L 8002:127.0.0.1:8002 \$MACSTUDIO_HOST   # 需要时开隧道
 TIP

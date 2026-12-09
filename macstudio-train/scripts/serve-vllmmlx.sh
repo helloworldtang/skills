@@ -8,7 +8,13 @@
 set -euo pipefail
 MODEL=${1:?用法: serve-vllmmlx.sh <模型路径> [端口]}
 PORT=${2:-8002}
-PY=${MACSTUDIO_VLLM_PYTHON:-python3}
+# 默认用 SKILL.md「安装」段约定的独立 venv（与训练 venv 分开，mlx-lm 版本窗口不同）；
+# 环境变量 MACSTUDIO_VLLM_PYTHON 可覆盖。回落到系统 python3 时 vllm-mlx 多半起不来。
+PY=${MACSTUDIO_VLLM_PYTHON:-$HOME/work/venv-vlm/bin/python}
+if [[ ! -x "$PY" ]]; then
+  echo "WARN: $PY 不存在，回落 python3（若 vllm-mlx 装在别的 venv，请设 MACSTUDIO_VLLM_PYTHON）" >&2
+  PY=python3
+fi
 LOG_DIR=$(dirname "$MODEL")/../logs
 mkdir -p "$LOG_DIR"
 nohup "$PY" -m vllm_mlx.cli serve "$MODEL" \
