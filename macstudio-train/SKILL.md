@@ -184,7 +184,7 @@ scripts/pull.sh eval_out ./out
 #    在发起端（有判官端点的机器）判分 → 决定下一轮训练 → 回到第 4 步
 ```
 
-## 全参权重落盘融合（fine-tune full 专用，LoRA 用 fuse 即可）
+## 全参权重落盘融合（权重融合环节，fine-tune full 专用；LoRA 用 fuse 即可）
 
 `--fine-tune-type full` 的 checkpoint 文件只含可训参数（3,459M/8,953M = 38.6%——VL 塔/部分层被冻结），
 **不能直接当完整模型用**，需把权重按参数名合并回基座：
