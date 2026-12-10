@@ -24,6 +24,7 @@ Agent skill 合集，按 **Agent Skills 标准约定**（目录 + `SKILL.md` + Y
 | [tencent-deploy](./tencent-deploy/) | 向腾讯云轻量(Lighthouse)/CVM 发版与远程执行的稳定流程：SSH 直连与 TAT（`tccli tat`，轻量/CVM 通用）双通道，凭证走 gitignored `.env.local`（set -a source，不进 git 不进日志）；二进制 `.new`+原子 mv 防 ETXTBSY、md5 闸门、失败自动回滚 `.bak`；TAT 三坑（本地文件引用必空/内联输出可能为空/hang 被杀留锁）。带 `deploy-binary.sh`（环境变量驱动全流程）与 `tat-run.sh`（base64+轮询回读+本地引用 lint）两个实测脚本。 |
 | [lark-whiteboard-arch](./lark-whiteboard-arch/) | 用 `lark-cli` + 飞书画板画应用架构图/泳道图/时序图并写进文档：DSL(JSON)→whiteboard-cli 转 OpenAPI→`whiteboard +update` 写入画板，写前 `--check` 做几何体检（溢出/重叠）并出 PNG 目视复核。含分层架构图生成器（1920×1080 画布、横带+右侧支撑列、汇总箭头）、泳道图网格数学（同阶段严格同 x）、18 条实测坑（`--overwrite`/幂等 token/预览只出 jpg/block id 会变/`waypoints` 转 openapi 失效/16:9 要减 48px 外边距）。三个脚本：`render.sh` / `publish.sh` / `new-board.sh`。 |
 | [macstudio-train](./macstudio-train/) | 把大内存 Mac 当局域网远程训练节点：SSH 别名接线（IP/账号只存 `~/.ssh/config`，skill 本身零环境信息）、wired 内存上限这道隐形闸门、按数据根白名单同步 + 双端 sha256 对账、tmux+caffeinate+单任务锁起 MLX LoRA/QLoRA、端点只绑 127.0.0.1。含 4B/9B/35B-A3B 三档显存口径与 4 个 Mac 特有坑（FileVault 卡住 SSH、Background 会话无 Aqua、无 IPMI、自动更新重启）。 |
+| [training-report](./training-report/) | 训练/评测收官后给管理层的一页报告：**结论摘要先行**（验收结论/原因/收获/下一步四行，只读它也能全懂）、**目标链三层讲透**（最终目标→中期目标→本轮小目标，这段不怕细就怕讲清——让不了解计划的领导 30 秒定位本轮位置）、**名词权衡七规则**（影响结论的必解释、业务语言优先、预答追问"为什么是 Top‑2 不是 Top‑1"、数字口径带清）、每个数字可溯源。含 KEV‑4B 第七轮实战范例（未达标报告的刻度错位根因写法：−11.63 分不代表效果变差）。一轮训练收官要向未参与的领导同步时用。 |
 
 ## 安装
 
